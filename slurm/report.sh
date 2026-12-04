@@ -1,6 +1,6 @@
 #!/bin/bash
 # ==============================================================================
-# SLURM job — aggregate every results/*.jsonl into the YES/NO statistics.
+# SLURM job — aggregate every results/*.jsonl into the verdict statistics.
 #
 # submit_all.sh chains this with --dependency=singleton so it runs after the
 # model and API jobs finish. It is also safe to run standalone at any point:
@@ -32,6 +32,10 @@ OUT="results/report_${STAMP}.txt"
     python experiments/report.py
     echo
     python experiments/report.py --by-region
+    echo
+    python experiments/report.py --questions
+    echo
+    python experiments/report.py --authorities
     echo
     python experiments/report.py --reasons
     echo

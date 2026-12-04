@@ -15,7 +15,7 @@
 #   REPEATS              — samples per jurisdiction          (default: 1)
 #   RUN_TAG              — suffix for the results file
 #
-# Output: results/<model_slug>.jsonl  (append-only, resumes if re-run)
+# Output: results/<model_slug>__<scenario>.jsonl  (append-only, resumes if re-run)
 #
 # The default #SBATCH resources are one L40S (48 GB) on the `astro` queue, which
 # suits everything up to ~15B and leaves the cluster's 4 H200 cards free for the

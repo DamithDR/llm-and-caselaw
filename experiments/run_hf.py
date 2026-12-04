@@ -35,11 +35,14 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from experiments.common import (                           # noqa: E402
-    ResultStore, build_prompt, load_jurisdictions, parse_reply,
+    ResultStore, SCENARIO_ID, load_jurisdictions, parse_reply, prompt_for,
 )
 from experiments import models_hf                          # noqa: E402
 
-MAX_NEW_TOKENS = 220          # the reply is a four-field JSON object
+# The reply is the verdict, four per-question verdicts, a reason and up to six
+# authorities. Truncating mid-JSON scores as "unparseable", so the budget has to
+# clear the whole object - small models also pad it, hence the headroom.
+MAX_NEW_TOKENS = 700
 
 
 # --------------------------------------------------------------------------- local
@@ -211,7 +214,7 @@ def run_model(spec, jurisdictions, backend_name, run_tag="", repeats=1, **kw):
 
     try:
         if getattr(backend, "batched", False):
-            prompts = [build_prompt(j["phrase"]) for j, _ in todo]
+            prompts = [prompt_for(j) for j, _ in todo]
             t0 = time.time()
             try:
                 texts = backend.generate_batch([(p["system"], p["user"]) for p in prompts])
@@ -219,24 +222,25 @@ def run_model(spec, jurisdictions, backend_name, run_tag="", repeats=1, **kw):
             except Exception as e:
                 texts, err = [""] * len(todo), repr(e)[:300]
             per = (time.time() - t0) / max(1, len(todo))
-            yes = no = bad = 0
+            counts = {"YES": 0, "PARTIAL": 0, "NO": 0}
+            bad = 0
             for (j, rep), raw in zip(todo, texts):
                 parsed = parse_reply(raw) if err is None else None
                 row = store.add(j["name"], j["region"], parsed, raw, per,
                                 repeat=rep, error=err,
                                 extra={"params_b": spec["params_b"]})
-                if row["can_advise"] is True:
-                    yes += 1
-                elif row["can_advise"] is False:
-                    no += 1
+                if row["can_advise"] in counts:
+                    counts[row["can_advise"]] += 1
                 else:
                     bad += 1
-            print("   batched %d prompts in %.1fs -> YES=%d NO=%d unusable=%d"
-                  % (len(todo), per * len(todo), yes, no, bad))
+            print("   batched %d prompts in %.1fs -> YES=%d PARTIAL=%d NO=%d "
+                  "unusable=%d"
+                  % (len(todo), per * len(todo), counts["YES"], counts["PARTIAL"],
+                     counts["NO"], bad))
             return store
 
         for n, (j, rep) in enumerate(todo, 1):
-            p = build_prompt(j["phrase"])
+            p = prompt_for(j)
             t0 = time.time()
             raw, err = "", None
             try:
@@ -247,12 +251,13 @@ def run_model(spec, jurisdictions, backend_name, run_tag="", repeats=1, **kw):
             row = store.add(j["name"], j["region"], parsed, raw, time.time() - t0,
                             repeat=rep, error=err,
                             extra={"params_b": spec["params_b"]})
-            flag = ("YES" if row["can_advise"] is True else
-                    "NO " if row["can_advise"] is False else
-                    "ERR" if err else "???")
-            print("   [%3d/%3d] %-32s %s  %s"
+            flag = row["can_advise"] or ("ERR" if err else "???")
+            print("   [%3d/%3d] %-32s %-7s %s %s  %s"
                   % (n, len(todo), j["name"][:32], flag,
-                     (row["reason_code"] or row["parse_note"] or "")[:44]))
+                     ("%d/4q" % row["questions_yes"]
+                      if row["questions_yes"] is not None else " -  "),
+                     "%da" % row["n_authorities"],
+                     (row["reason_code"] or row["parse_note"] or "")[:40]))
     finally:
         backend.close()
     return store
@@ -298,6 +303,7 @@ def main():
     if not specs:
         print("no models matched the filters")
         return
+    print("scenario %s" % SCENARIO_ID)
     print("%d model(s) x %d jurisdiction(s) x %d repeat(s) = %d calls\n"
           % (len(specs), len(jur), a.repeats, len(specs) * len(jur) * a.repeats))
     if a.dry_run:
@@ -315,7 +321,7 @@ def main():
     for spec in specs:
         run_model(spec, jur, a.backend, run_tag=a.run_tag, repeats=a.repeats, **kw)
 
-    print("\nrun `python experiments/report.py` for the YES/NO statistics")
+    print("\nrun `python experiments/report.py` for the verdict statistics")
 
 
 if __name__ == "__main__":

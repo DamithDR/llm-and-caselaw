@@ -196,6 +196,6 @@ python experiments/report.py        # works on partial results at any time
 
 ## Resume
 
-Each model appends to `results/<model_slug>.jsonl` and skips jurisdictions already
+Each model appends to `results/<model_slug>__<scenario>.jsonl` and skips jurisdictions already
 recorded. A job that hits the walltime or dies mid-sweep can simply be resubmitted —
 it picks up where it stopped. To force a clean rerun, delete that model's file.

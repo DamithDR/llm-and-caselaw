@@ -25,7 +25,7 @@
 #
 # --no-astro reverts to the old H200-only sizing (<=47B: 1 GPU, >47B: 2 GPUs).
 #
-# Each model writes results/<model_slug>.jsonl and resumes if re-submitted,
+# Each model writes results/<model_slug>__<scenario>.jsonl, resuming if re-submitted,
 # so a job that dies partway costs only the jurisdictions it had not reached.
 # ==============================================================================
 
